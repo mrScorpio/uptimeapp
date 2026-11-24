@@ -19,3 +19,7 @@ Use `gofmt` and standard Go naming. Exported identifiers use PascalCase; interna
 ## Testing
 
 Use Go’s standard `testing` package. Name files `_test.go` and functions `TestThing` or `TestThing_WhenCondition`. Add focused tests for new behavior and run `go test ./...` before review.
+
+## Development Database Access
+
+When retrieving database data for development tasks, use the configured Postgres MCP tools. Query only the tables and columns needed for the task, and avoid reading secrets or sensitive fields such as password hashes and session tokens. Prefer aggregate queries when individual records are not needed. Treat retrieved data as private and include only the minimum necessary in responses.
