@@ -1,8 +1,12 @@
 [mcp_servers.postgres]
 command = "docker"
-args = ["run", "--rm", "-i", "--network", "backend_default", "-e", "DATABASE_URI=postgresql://uptimeapp:local-dev-password@postgres:5432/uptimeapp?sslmode=disable", "crystaldba/postgres-mcp:latest", "--access-mode=restricted"]
+args = ["run", "--rm", "--name", "postgres-mcp", "-i", "--network", "backend_default", "-e", "DATABASE_URI", "crystaldba/postgres-mcp:latest", "--access-mode=restricted"]
+env_vars = ["DATABASE_URI"]
 
 [mcp_servers.postgres.tools.execute_sql]
+approval_mode = "approve"
+
+[mcp_servers.postgres.tools.list_objects]
 approval_mode = "approve"
 
 [mcp_servers.playwright]
@@ -10,4 +14,7 @@ command = "npx"
 args = ["@playwright/mcp@latest"]
 
 [mcp_servers.playwright.tools.browser_navigate]
+approval_mode = "approve"
+
+[mcp_servers.playwright.tools.browser_tabs]
 approval_mode = "approve"

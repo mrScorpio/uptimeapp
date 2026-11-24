@@ -1,6 +1,6 @@
 # PostgreSQL MCP через Docker
 
-В проекте MCP-сервер PostgreSQL настроен в `.codex/config.toml` и запускается командой `docker run`. Он подключается к базе `postgres` в сети Compose `backend_default` и работает в режиме `restricted`.
+В проекте MCP-сервер PostgreSQL настроен в `.codex/config.toml` и запускается командой `docker run` с постоянным именем контейнера `postgres-mcp`. Он подключается к базе `postgres` в сети Compose `backend_default` и работает в режиме `restricted`. Если процесс Codex завершится, контейнер можно найти и остановить по этому имени (`docker stop postgres-mcp`).
 
 Перед первым подключением запустите базу из корня проекта:
 
