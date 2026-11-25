@@ -10,3 +10,4 @@ backend/.env*
 backend/avatars/
 backend/scripts/__pycache__
 .envrc
+.playwright-mcp/

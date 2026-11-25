@@ -12,9 +12,7 @@ approval_mode = "approve"
 [mcp_servers.playwright]
 command = "npx"
 args = ["@playwright/mcp@latest"]
+env = {DISPLAY=":0"}
 
 [mcp_servers.playwright.tools.browser_navigate]
-approval_mode = "approve"
-
-[mcp_servers.playwright.tools.browser_tabs]
 approval_mode = "approve"
