@@ -43,6 +43,11 @@ definitions:
     properties:
       created_at:
         type: string
+      favicon_data:
+        format: byte
+        type: string
+      favicon_type:
+        type: string
       id:
         type: integer
       interval_seconds:

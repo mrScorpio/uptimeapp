@@ -7,6 +7,26 @@ import { authErrorMessage } from '../lib/auth-errors'
 import { useSession } from '../lib/session'
 import { monitorsApi, type Monitor } from '../lib/api'
 
+function MonitorFavicon({ monitor }: { monitor: Monitor }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const faviconUrl = monitor.favicon_data && monitor.favicon_type.startsWith('image/')
+    ? `data:${monitor.favicon_type};base64,${monitor.favicon_data}`
+    : '/default-favicon.svg'
+
+  const showFallback = failedUrl === faviconUrl
+
+  return (
+    <img
+      className="monitor-favicon"
+      src={showFallback ? '/default-favicon.svg' : faviconUrl}
+      alt=""
+      aria-hidden="true"
+      loading="lazy"
+      onError={() => setFailedUrl(faviconUrl)}
+    />
+  )
+}
+
 export default function HomePage() {
   const router = useRouter()
   const session = useSession()
@@ -147,6 +167,7 @@ export default function HomePage() {
           {monitorError && !monitorFormOpen && !deletingMonitor && <p className="error" role="alert">{monitorError}</p>}
           {monitors.length === 0 ? <p className="empty-monitors">Пока нет добавленных сайтов</p> : monitors.map((monitor) => (
             <article className="monitor-card" key={monitor.id}>
+              <MonitorFavicon monitor={monitor} />
               <span className="monitor-indicator" aria-hidden="true" />
               <div className="monitor-info"><a href={monitor.url} target="_blank" rel="noreferrer">{monitor.url}</a><span>Опрос каждые {monitor.interval_seconds} сек.</span></div>
               <span className="monitor-status">Ожидает проверки</span>

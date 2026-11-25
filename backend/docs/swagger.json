@@ -686,6 +686,13 @@
                 "created_at": {
                     "type": "string"
                 },
+                "favicon_data": {
+                    "type": "string",
+                    "format": "byte"
+                },
+                "favicon_type": {
+                    "type": "string"
+                },
                 "id": {
                     "type": "integer"
                 },

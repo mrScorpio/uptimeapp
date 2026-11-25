@@ -1,12 +1,15 @@
 package monitors
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/mrscorpio/uptimeapp/backend/internal/auth"
 	"github.com/mrscorpio/uptimeapp/backend/internal/httpjson"
@@ -23,6 +26,8 @@ type createRequest struct {
 	URL      string `json:"url"`
 	Interval int    `json:"interval_seconds"`
 }
+
+const faviconRetryInterval = 6 * time.Hour
 
 func NewController(db *gorm.DB, tokens auth.Tokens) *Controller {
 	return &Controller{DB: db, Tokens: tokens}
@@ -69,7 +74,63 @@ func (c *Controller) list(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusInternalServerError, "could not load monitors")
 		return
 	}
+	c.fillMissingFavicons(r.Context(), id, monitors)
 	httpjson.WriteJSON(w, http.StatusOK, monitors)
+}
+
+// fillMissingFavicons backfills records without a completed favicon lookup.
+func (c *Controller) fillMissingFavicons(ctx context.Context, userID uint, monitors []store.Monitor) {
+	missing := make([]int, 0)
+	for i := range monitors {
+		if faviconNeedsRefresh(monitors[i]) {
+			missing = append(missing, i)
+		}
+	}
+	if len(missing) == 0 {
+		return
+	}
+
+	workerCount := 4
+	if len(missing) < workerCount {
+		workerCount = len(missing)
+	}
+	jobs := make(chan int)
+	var workers sync.WaitGroup
+	workers.Add(workerCount)
+	for range workerCount {
+		go func() {
+			defer workers.Done()
+			for index := range jobs {
+				monitor := &monitors[index]
+				data, contentType := fetchFavicon(ctx, monitor.URL)
+				fetchedAt := time.Now()
+				monitor.FaviconData = data
+				monitor.FaviconType = contentType
+				monitor.FaviconFetchedAt = &fetchedAt
+
+				updateCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+				c.DB.WithContext(updateCtx).Model(&store.Monitor{}).
+					Where("id = ? AND user_id = ?", monitor.ID, userID).
+					Updates(map[string]any{"favicon_data": data, "favicon_type": contentType, "favicon_fetched_at": fetchedAt})
+				cancel()
+			}
+		}()
+	}
+
+	for _, index := range missing {
+		jobs <- index
+	}
+	close(jobs)
+	workers.Wait()
+}
+
+func faviconNeedsRefresh(monitor store.Monitor) bool {
+	if len(monitor.FaviconData) == 0 || monitor.FaviconFetchedAt == nil {
+		return true
+	}
+	fallback, _ := fallbackFavicon()
+	isFallback := monitor.FaviconType == "image/svg+xml" && bytes.Equal(monitor.FaviconData, fallback)
+	return isFallback && time.Since(*monitor.FaviconFetchedAt) >= faviconRetryInterval
 }
 
 // create adds a monitor for the authenticated user.
@@ -94,7 +155,16 @@ func (c *Controller) create(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	monitor := store.Monitor{UserID: r.Context().Value(userIDKey{}).(uint), URL: input.URL, Interval: input.Interval}
+	faviconData, faviconType := fetchFavicon(r.Context(), input.URL)
+	fetchedAt := time.Now()
+	monitor := store.Monitor{
+		UserID:           r.Context().Value(userIDKey{}).(uint),
+		URL:              input.URL,
+		Interval:         input.Interval,
+		FaviconData:      faviconData,
+		FaviconType:      faviconType,
+		FaviconFetchedAt: &fetchedAt,
+	}
 	if err := c.DB.WithContext(r.Context()).Create(&monitor).Error; err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, "could not create monitor")
 		return
@@ -142,8 +212,14 @@ func (c *Controller) update(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusInternalServerError, "could not load monitor")
 		return
 	}
+	urlChanged := monitor.URL != input.URL
 	monitor.URL = input.URL
 	monitor.Interval = input.Interval
+	if urlChanged {
+		monitor.FaviconData, monitor.FaviconType = fetchFavicon(r.Context(), input.URL)
+		fetchedAt := time.Now()
+		monitor.FaviconFetchedAt = &fetchedAt
+	}
 	if err := c.DB.WithContext(r.Context()).Save(&monitor).Error; err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, "could not update monitor")
 		return

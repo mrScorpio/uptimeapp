@@ -1,7 +1,7 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import type { AuthResponse, RefreshResponse, User } from '../types/auth'
 
-export type Monitor = { id: number; url: string; interval_seconds: number; created_at: string }
+export type Monitor = { id: number; url: string; interval_seconds: number; favicon_data: string | null; favicon_type: string; created_at: string }
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080'
 
