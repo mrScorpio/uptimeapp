@@ -16,3 +16,12 @@ env = {DISPLAY=":0"}
 
 [mcp_servers.playwright.tools.browser_navigate]
 approval_mode = "approve"
+
+[mcp_servers.playwright.tools.browser_fill_form]
+approval_mode = "approve"
+
+[mcp_servers.playwright.tools.browser_click]
+approval_mode = "approve"
+
+[mcp_servers.playwright.tools.browser_evaluate]
+approval_mode = "approve"
