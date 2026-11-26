@@ -1,6 +1,6 @@
 'use client'
 
-import { FormEvent, useCallback, useEffect, useState } from 'react'
+import { FormEvent, PointerEvent, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { authErrorMessage } from '../lib/auth-errors'
@@ -38,6 +38,70 @@ export default function HomePage() {
   const [monitorFormOpen, setMonitorFormOpen] = useState(false)
   const [editingMonitor, setEditingMonitor] = useState<Monitor | null>(null)
   const [deletingMonitor, setDeletingMonitor] = useState<Monitor | null>(null)
+  const [smileyPosition, setSmileyPosition] = useState({ x: 24, y: 24 })
+  const [smileyDiameter, setSmileyDiameter] = useState(56)
+  const [smileyPositionPinned, setSmileyPositionPinned] = useState(false)
+  const [smileyPositionLoaded, setSmileyPositionLoaded] = useState(false)
+  const [smileySettingsOpen, setSmileySettingsOpen] = useState(false)
+  const [smileySettingsPosition, setSmileySettingsPosition] = useState({ x: 0, y: 0 })
+  const smileyDrag = useRef<{ offsetX: number; offsetY: number } | null>(null)
+
+  useEffect(() => {
+    let savedPosition: { x: number; y: number } | null = null
+    let savedDiameter: number | null = null
+    try {
+      const stored = localStorage.getItem('uptimeapp-smiley-position')
+      const storedDiameter = localStorage.getItem('uptimeapp-smiley-diameter')
+      if (storedDiameter) {
+        const diameter = Number(storedDiameter)
+        if (Number.isFinite(diameter) && diameter >= 40 && diameter <= 120) savedDiameter = diameter
+      }
+      if (stored) {
+        const parsed: unknown = JSON.parse(stored)
+        if (typeof parsed === 'object' && parsed !== null && 'x' in parsed && 'y' in parsed && typeof parsed.x === 'number' && typeof parsed.y === 'number') {
+          savedPosition = parsed
+          setSmileyPositionPinned(true)
+        }
+      }
+    } catch {
+      // Use the default position if browser storage is unavailable or invalid.
+    }
+    if (savedDiameter !== null) setSmileyDiameter(savedDiameter)
+    setSmileyPosition(savedPosition
+      ? { x: Math.max(0, Math.min(window.innerWidth - smileyDiameter, savedPosition.x)), y: Math.max(0, Math.min(window.innerHeight - smileyDiameter, savedPosition.y)) }
+      : { x: Math.max(16, window.innerWidth - 88), y: Math.max(16, window.innerHeight - 88) })
+    setSmileyPositionLoaded(true)
+  }, [])
+
+  useEffect(() => {
+    if (!smileyPositionLoaded) return
+    try {
+      if (smileyPositionPinned) {
+        localStorage.setItem('uptimeapp-smiley-position', JSON.stringify(smileyPosition))
+      } else {
+        localStorage.removeItem('uptimeapp-smiley-position')
+      }
+    } catch {
+      // Keep the current position usable if browser storage is unavailable.
+    }
+  }, [smileyPosition, smileyPositionLoaded, smileyPositionPinned])
+
+  useEffect(() => {
+    if (!smileyPositionLoaded) return
+    try {
+      localStorage.setItem('uptimeapp-smiley-diameter', String(smileyDiameter))
+    } catch {
+      // Keep the current diameter usable if browser storage is unavailable.
+    }
+  }, [smileyDiameter, smileyPositionLoaded])
+
+  function moveSmiley(event: PointerEvent<HTMLButtonElement>) {
+    if (!smileyDrag.current) return
+    setSmileyPosition({
+      x: Math.max(0, Math.min(window.innerWidth - smileyDiameter, event.clientX - smileyDrag.current.offsetX)),
+      y: Math.max(0, Math.min(window.innerHeight - smileyDiameter, event.clientY - smileyDrag.current.offsetY)),
+    })
+  }
 
   const loadMonitors = useCallback(async () => {
     setMonitors(await monitorsApi.list())
@@ -135,6 +199,58 @@ export default function HomePage() {
 
   return (
     <div className="dashboard">
+      <button
+        type="button"
+        className="draggable-smiley"
+        aria-label="Переместить смайлик"
+        title="Перетащите левой кнопкой или нажмите правой для настроек"
+        style={{ left: smileyPosition.x, top: smileyPosition.y, width: smileyDiameter, height: smileyDiameter, minHeight: smileyDiameter, fontSize: smileyDiameter * 0.54 }}
+        onContextMenu={(event) => { event.preventDefault(); setSmileySettingsPosition({ x: Math.min(event.clientX, window.innerWidth - 232), y: Math.min(event.clientY, window.innerHeight - 112) }); setSmileySettingsOpen(true) }}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return
+          smileyDrag.current = { offsetX: event.clientX - smileyPosition.x, offsetY: event.clientY - smileyPosition.y }
+          event.currentTarget.setPointerCapture(event.pointerId)
+        }}
+        onPointerMove={moveSmiley}
+        onPointerUp={() => { smileyDrag.current = null }}
+        onPointerCancel={() => { smileyDrag.current = null }}
+      >🙂</button>
+      {smileySettingsOpen && (
+        <section
+          className="smiley-settings"
+          role="dialog"
+          aria-label="Настройки смайлика"
+          style={{ left: smileySettingsPosition.x, top: smileySettingsPosition.y }}
+          onKeyDown={(event) => { if (event.key === 'Escape') setSmileySettingsOpen(false) }}
+        >
+          <div className="smiley-settings-actions">
+            <button
+              type="button"
+              className="smiley-settings-close"
+              aria-label="Закрыть настройки смайлика"
+              onClick={() => setSmileySettingsOpen(false)}
+            >×</button>
+          </div>
+          <button
+            type="button"
+            className="smiley-settings-toggle"
+            aria-pressed={smileyPositionPinned}
+            aria-label={smileyPositionPinned ? 'Не сохранять позицию' : 'Сохранить позицию'}
+            title={smileyPositionPinned ? 'Не сохранять позицию' : 'Сохранить позицию'}
+            onClick={() => setSmileyPositionPinned((pinned) => !pinned)}
+          >📎</button>
+          <label htmlFor="smiley-diameter">Диаметр: {smileyDiameter} px</label>
+          <input
+            id="smiley-diameter"
+            type="range"
+            min="40"
+            max="120"
+            step="4"
+            value={smileyDiameter}
+            onChange={(event) => setSmileyDiameter(Number(event.target.value))}
+          />
+        </section>
+      )}
       <header className="dashboard-header">
         <div className="brand">Uptime App</div>
         <details className="profile-menu">
