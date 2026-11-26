@@ -5,7 +5,7 @@ HTTP controller handlers. After changing an endpoint or its request/response
 shape, regenerate the checked-in Swagger 2.0 files from `backend/`:
 
 ```sh
-go tool swag init -g main.go -d cmd/api,internal/auth,internal/users,internal/monitors,internal/store -o docs --parseInternal --outputTypes json,yaml
+go tool swag init -g main.go -d cmd/api,internal/auth,internal/users,internal/monitors,internal/store,internal/httpapi -o docs --parseInternal --outputTypes json,yaml
 ```
 
 The generated contract is available in [`swagger.json`](swagger.json) and

@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { authErrorMessage } from '../lib/auth-errors'
 import { useSession } from '../lib/session'
-import { monitorsApi, type Monitor } from '../lib/api'
+import { monitorsApi, smileyApi, type Monitor } from '../lib/api'
 
 function MonitorFavicon({ monitor }: { monitor: Monitor }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
@@ -39,6 +39,7 @@ export default function HomePage() {
   const [editingMonitor, setEditingMonitor] = useState<Monitor | null>(null)
   const [deletingMonitor, setDeletingMonitor] = useState<Monitor | null>(null)
   const [smileyPosition, setSmileyPosition] = useState({ x: 24, y: 24 })
+  const [smileyValue, setSmileyValue] = useState<number | null>(null)
   const [smileyDiameter, setSmileyDiameter] = useState(56)
   const [smileyPositionPinned, setSmileyPositionPinned] = useState(false)
   const [smileyPositionLoaded, setSmileyPositionLoaded] = useState(false)
@@ -124,6 +125,22 @@ export default function HomePage() {
     }
     void load()
     return () => { active = false }
+  }, [session.status])
+
+  useEffect(() => {
+    if (session.status !== 'authenticated') return
+    let active = true
+    const loadValue = async () => {
+      try {
+        const value = await smileyApi.value()
+        if (active) setSmileyValue(value)
+      } catch {
+        // Keep the last displayed value when the API is temporarily unavailable.
+      }
+    }
+    void loadValue()
+    const interval = window.setInterval(loadValue, 500)
+    return () => { active = false; window.clearInterval(interval) }
   }, [session.status])
 
   function openCreateMonitor() {
@@ -214,7 +231,10 @@ export default function HomePage() {
         onPointerMove={moveSmiley}
         onPointerUp={() => { smileyDrag.current = null }}
         onPointerCancel={() => { smileyDrag.current = null }}
-      >🙂</button>
+      >
+        🙂
+        <span className="smiley-value" aria-live="polite">{smileyValue === null ? '…' : smileyValue.toFixed(1)}</span>
+      </button>
       {smileySettingsOpen && (
         <section
           className="smiley-settings"

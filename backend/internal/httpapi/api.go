@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"math/rand/v2"
 	"net/http"
 	"os"
 
@@ -24,6 +25,7 @@ func New(db *gorm.DB, cfg config.Config) *API {
 
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/smiley/value", randomSmileyValue)
 	if a.Config.AvatarDir == "" {
 		a.Config.AvatarDir = "./avatars"
 	}
@@ -36,6 +38,23 @@ func (a *API) Handler() http.Handler {
 	users.NewController(a.DB, tokens, a.Config.AvatarDir).RegisterRoutes(mux)
 	monitors.NewController(a.DB, tokens).RegisterRoutes(mux)
 	return a.cors(mux)
+}
+
+type smileyValueResponse struct {
+	Value float64 `json:"value"`
+}
+
+// randomSmileyValue returns a fresh random value for the dashboard smiley.
+//
+// @Summary Get a random smiley value
+// @Description Returns a random floating-point value from -50 up to 200.
+// @Tags smiley
+// @Produce json
+// @Success 200 {object} smileyValueResponse
+// @Router /smiley/value [get]
+func randomSmileyValue(w http.ResponseWriter, _ *http.Request) {
+	value := -50 + rand.Float64()*250
+	httpjson.WriteJSON(w, http.StatusOK, smileyValueResponse{Value: value})
 }
 
 func (a *API) cors(next http.Handler) http.Handler {

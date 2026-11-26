@@ -2,6 +2,7 @@ import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import type { AuthResponse, RefreshResponse, User } from '../types/auth'
 
 export type Monitor = { id: number; url: string; interval_seconds: number; favicon_data: string | null; favicon_type: string; created_at: string }
+export type SmileyValue = { value: number }
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080'
 
@@ -100,5 +101,12 @@ export const monitorsApi = {
   },
   async delete(id: number) {
     await apiClient.delete(`/api/v1/monitors/${id}`)
+  },
+}
+
+export const smileyApi = {
+  async value() {
+    const { data } = await apiClient.get<SmileyValue>('/api/v1/smiley/value', { skipAuth: true } as RequestConfig)
+    return data.value
   },
 }

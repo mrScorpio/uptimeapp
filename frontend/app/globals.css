@@ -82,6 +82,21 @@ dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; text-align: right; }
   touch-action: none;
   user-select: none;
 }
+.smiley-value {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  padding: 2px 4px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 92%);
+  color: #152033;
+  font-size: 0.34em;
+  font-weight: 700;
+  line-height: 1.2;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  pointer-events: none;
+}
 .draggable-smiley:active { cursor: grabbing; }
 .smiley-settings {
   position: fixed;

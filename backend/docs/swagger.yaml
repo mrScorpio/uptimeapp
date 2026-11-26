@@ -32,6 +32,11 @@ definitions:
       token_type:
         type: string
     type: object
+  httpapi.smileyValueResponse:
+    properties:
+      value:
+        type: number
+    type: object
   monitors.createRequest:
     properties:
       interval_seconds:
@@ -360,6 +365,19 @@ paths:
       summary: Update monitor
       tags:
       - monitors
+  /smiley/value:
+    get:
+      description: Returns a random floating-point value from -50 up to 200.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.smileyValueResponse'
+      summary: Get a random smiley value
+      tags:
+      - smiley
   /users/me:
     get:
       produces:
