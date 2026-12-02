@@ -202,6 +202,10 @@ dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; text-align: right; }
 .monitor-card { display: flex; align-items: center; gap: 14px; padding: 18px 20px; border: 1px solid #e0e7f1; border-radius: 12px; background: #fff; }
 .monitor-favicon { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 8px; object-fit: contain; }
 .monitor-indicator { width: 10px; height: 10px; flex: 0 0 10px; border-radius: 50%; background: #98a2b3; }
+.monitor-indicator.is-up { background: #16a36a; }
+.monitor-indicator.is-down { background: #dc3545; }
+.availability-chart { width: 180px; height: 24px; flex: 0 0 180px; }
+.monitor-chart-empty { width: 180px; color: #98a2b3; font-size: 11px; }
 .monitor-info { display: flex; flex: 1; flex-direction: column; gap: 5px; min-width: 0; }
 .monitor-info a { overflow-wrap: anywhere; }
 .monitor-info span, .monitor-status { color: #5f6d81; font-size: 13px; }

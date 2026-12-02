@@ -41,6 +41,15 @@ type Monitor struct {
 	CreatedAt        time.Time      `json:"created_at"`
 	UpdatedAt        time.Time      `json:"-"`
 	DeletedAt        gorm.DeletedAt `gorm:"index" json:"-"`
+	LatestCheck      *MonitorCheck  `gorm:"-" json:"latest_check,omitempty"`
+}
+
+type MonitorCheck struct {
+	ID         uint      `gorm:"primaryKey" json:"id"`
+	MonitorID  uint      `gorm:"index;not null" json:"monitor_id"`
+	CheckedAt  time.Time `gorm:"index;not null" json:"checked_at"`
+	StatusCode int       `json:"status_code"`
+	Available  bool      `gorm:"not null" json:"available"`
 }
 
 func Open(ctx context.Context, dsn string) (*gorm.DB, error) {
@@ -55,7 +64,7 @@ func Open(ctx context.Context, dsn string) (*gorm.DB, error) {
 	if err := sqlDb.PingContext(ctx); err != nil {
 		return nil, err
 	}
-	if err := db.WithContext(ctx).AutoMigrate(&User{}, &Session{}, &Monitor{}); err != nil {
+	if err := db.WithContext(ctx).AutoMigrate(&User{}, &Session{}, &Monitor{}, &MonitorCheck{}); err != nil {
 		return nil, err
 	}
 	return db, nil
