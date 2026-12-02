@@ -28,7 +28,7 @@ def main() -> None:
             "-g",
             "main.go",
             "-d",
-            "cmd/api,internal/auth,internal/users,internal/monitors,internal/store",
+            "cmd/api,internal/auth,internal/users,internal/monitors,internal/store,internal/httpapi",
             "-o",
             "docs",
             "--parseInternal",
