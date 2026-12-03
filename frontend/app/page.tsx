@@ -74,6 +74,7 @@ export default function HomePage() {
   const [monitorError, setMonitorError] = useState('')
   const [monitors, setMonitors] = useState<Monitor[]>([])
   const [checkHistory, setCheckHistory] = useState<Record<number, MonitorCheck[]>>({})
+  const [isFullscreen, setIsFullscreen] = useState(false)
   const [monitorFormOpen, setMonitorFormOpen] = useState(false)
   const [editingMonitor, setEditingMonitor] = useState<Monitor | null>(null)
   const [deletingMonitor, setDeletingMonitor] = useState<Monitor | null>(null)
@@ -158,6 +159,21 @@ export default function HomePage() {
   useEffect(() => {
     if (session.status === 'anonymous') router.replace('/login')
   }, [router, session.status])
+
+  useEffect(() => {
+    const updateFullscreen = () => setIsFullscreen(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', updateFullscreen)
+    return () => document.removeEventListener('fullscreenchange', updateFullscreen)
+  }, [])
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+    } catch {
+      // Fullscreen may be unavailable or denied by the browser.
+    }
+  }
 
   useEffect(() => {
     if (session.status !== 'authenticated') return
@@ -326,7 +342,22 @@ export default function HomePage() {
         </section>
       )}
       <header className="dashboard-header">
-        <div className="brand">Uptime App</div>
+        <button
+          type="button"
+          className={`fullscreen-toggle${isFullscreen ? ' is-active' : ''}`}
+          onClick={toggleFullscreen}
+          aria-label={isFullscreen ? 'Выйти из полноэкранного режима' : 'Включить полноэкранный режим'}
+          aria-pressed={isFullscreen}
+          title={isFullscreen ? 'Выйти из полноэкранного режима' : 'Включить полноэкранный режим'}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <rect x="3" y="4" width="18" height="13" rx="1.5" />
+            <path d="M8 21h8m-4-4v4" />
+            {isFullscreen
+              ? <path d="M7 8h3V5m7 3h-3V5m-7 7h3v3m7-3h-3v3" />
+              : <path d="M7 9V7h2m6 0h2v2m0 4v2h-2m-6 0H7v-2" />}
+          </svg>
+        </button>
         <details className="profile-menu">
           <summary aria-label={`Профиль пользователя ${session.user.name || session.user.login}`}>
             {session.user.avatar_url ? <img className="profile-avatar-image" src={`${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080'}${session.user.avatar_url}`} alt="" /> : <span className="profile-avatar" aria-hidden="true">{(session.user.name || session.user.login).slice(0, 1).toUpperCase()}</span>}

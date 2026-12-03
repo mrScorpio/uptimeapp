@@ -133,6 +133,11 @@ dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; text-align: right; }
   border-bottom: 1px solid #e0e7f1;
   background: #fff;
 }
+.fullscreen-toggle { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 3px; border: 1px solid #c9d3e1; border-radius: 5px; background: #fff; color: #344054; cursor: pointer; }
+.fullscreen-toggle:hover { background: #f3f6fb; }
+.fullscreen-toggle:focus-visible { outline: 2px solid #315bcc; outline-offset: 2px; }
+.fullscreen-toggle svg { display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+.fullscreen-toggle.is-active { border-color: #315bcc; background: #eaf0ff; color: #254aa9; }
 .profile-menu { position: relative; }
 .profile-menu summary {
   display: flex;
