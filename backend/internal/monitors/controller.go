@@ -18,8 +18,9 @@ import (
 )
 
 type Controller struct {
-	DB     *gorm.DB
-	Tokens auth.Tokens
+	DB        *gorm.DB
+	Tokens    auth.Tokens
+	scheduler *scheduler
 }
 
 type createRequest struct {
@@ -30,11 +31,14 @@ type createRequest struct {
 const faviconRetryInterval = 6 * time.Hour
 
 func NewController(db *gorm.DB, tokens auth.Tokens) *Controller {
-	return &Controller{DB: db, Tokens: tokens}
+	c := &Controller{DB: db, Tokens: tokens, scheduler: newScheduler(db)}
+	c.scheduler.restore(context.Background())
+	return c
 }
 
 func (c *Controller) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/monitors", c.requireAccess(http.HandlerFunc(c.list)))
+	mux.Handle("GET /api/v1/monitors/{id}/checks", c.requireAccess(http.HandlerFunc(c.checks)))
 	mux.Handle("POST /api/v1/monitors", c.requireAccess(http.HandlerFunc(c.create)))
 	mux.Handle("PATCH /api/v1/monitors/{id}", c.requireAccess(http.HandlerFunc(c.update)))
 	mux.Handle("DELETE /api/v1/monitors/{id}", c.requireAccess(http.HandlerFunc(c.delete)))
@@ -73,6 +77,16 @@ func (c *Controller) list(w http.ResponseWriter, r *http.Request) {
 	if err := c.DB.WithContext(r.Context()).Where("user_id = ?", id).Order("created_at DESC").Find(&monitors).Error; err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, "could not load monitors")
 		return
+	}
+	for i := range monitors {
+		var latest store.MonitorCheck
+		err := c.DB.WithContext(r.Context()).Where("monitor_id = ?", monitors[i].ID).Order("checked_at DESC").First(&latest).Error
+		if err == nil {
+			monitors[i].LatestCheck = &latest
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			httpjson.WriteError(w, http.StatusInternalServerError, "could not load latest monitor check")
+			return
+		}
 	}
 	c.fillMissingFavicons(r.Context(), id, monitors)
 	httpjson.WriteJSON(w, http.StatusOK, monitors)
@@ -169,6 +183,7 @@ func (c *Controller) create(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusInternalServerError, "could not create monitor")
 		return
 	}
+	c.scheduler.start(monitor)
 	w.Header().Set("Location", "/api/v1/monitors/"+strconv.FormatUint(uint64(monitor.ID), 10))
 	httpjson.WriteJSON(w, http.StatusCreated, monitor)
 }
@@ -224,6 +239,7 @@ func (c *Controller) update(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusInternalServerError, "could not update monitor")
 		return
 	}
+	c.scheduler.start(monitor)
 	httpjson.WriteJSON(w, http.StatusOK, monitor)
 }
 
@@ -254,7 +270,47 @@ func (c *Controller) delete(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusNotFound, "monitor not found")
 		return
 	}
+	c.scheduler.stop(id)
+	if err := c.DB.WithContext(r.Context()).Where("monitor_id = ?", id).Delete(&store.MonitorCheck{}).Error; err != nil {
+		httpjson.WriteError(w, http.StatusInternalServerError, "could not delete monitor checks")
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// checks returns the authenticated user's checks from the last 24 hours.
+// @Summary List monitor checks
+// @Tags monitors
+// @Produce json
+// @Param id path int true "Monitor ID"
+// @Security BearerAuth
+// @Success 200 {array} store.MonitorCheck
+// @Failure 400 {object} map[string]string
+// @Failure 401 {object} map[string]string
+// @Failure 404 {object} map[string]string
+// @Failure 500 {object} map[string]string
+// @Router /monitors/{id}/checks [get]
+func (c *Controller) checks(w http.ResponseWriter, r *http.Request) {
+	id, err := monitorID(r)
+	if err != nil {
+		httpjson.WriteError(w, http.StatusBadRequest, "invalid monitor ID")
+		return
+	}
+	userID := r.Context().Value(userIDKey{}).(uint)
+	var monitor store.Monitor
+	if result := c.DB.WithContext(r.Context()).Where("id = ? AND user_id = ?", id, userID).First(&monitor); errors.Is(result.Error, gorm.ErrRecordNotFound) {
+		httpjson.WriteError(w, http.StatusNotFound, "monitor not found")
+		return
+	} else if result.Error != nil {
+		httpjson.WriteError(w, http.StatusInternalServerError, "could not load monitor")
+		return
+	}
+	checks := []store.MonitorCheck{}
+	if err := c.DB.WithContext(r.Context()).Where("monitor_id = ? AND checked_at >= ?", id, time.Now().UTC().Add(-24*time.Hour)).Order("checked_at ASC").Find(&checks).Error; err != nil {
+		httpjson.WriteError(w, http.StatusInternalServerError, "could not load monitor checks")
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, checks)
 }
 
 func monitorID(r *http.Request) (uint, error) {
@@ -271,8 +327,8 @@ func validate(input *createRequest) error {
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || strings.ContainsAny(input.URL, "\r\n") {
 		return errors.New("URL must be a valid HTTP or HTTPS address")
 	}
-	if input.Interval < 1 || input.Interval > 86400 {
-		return errors.New("interval_seconds must be between 1 and 86400")
+	if input.Interval < 10 || input.Interval > 86400 {
+		return errors.New("interval_seconds must be between 10 and 86400")
 	}
 	return nil
 }

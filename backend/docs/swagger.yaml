@@ -57,9 +57,24 @@ definitions:
         type: integer
       interval_seconds:
         type: integer
+      latest_check:
+        $ref: '#/definitions/store.MonitorCheck'
       url:
         type: string
       user_id:
+        type: integer
+    type: object
+  store.MonitorCheck:
+    properties:
+      available:
+        type: boolean
+      checked_at:
+        type: string
+      id:
+        type: integer
+      monitor_id:
+        type: integer
+      status_code:
         type: integer
     type: object
   store.User:
@@ -363,6 +378,52 @@ paths:
       security:
       - BearerAuth: []
       summary: Update monitor
+      tags:
+      - monitors
+  /monitors/{id}/checks:
+    get:
+      parameters:
+      - description: Monitor ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/store.MonitorCheck'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: List monitor checks
       tags:
       - monitors
   /smiley/value:

@@ -1,7 +1,8 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import type { AuthResponse, RefreshResponse, User } from '../types/auth'
 
-export type Monitor = { id: number; url: string; interval_seconds: number; favicon_data: string | null; favicon_type: string; created_at: string }
+export type MonitorCheck = { id: number; monitor_id: number; checked_at: string; status_code: number; available: boolean }
+export type Monitor = { id: number; url: string; interval_seconds: number; favicon_data: string | null; favicon_type: string; created_at: string; latest_check?: MonitorCheck }
 export type SmileyValue = { value: number }
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080'
@@ -89,6 +90,10 @@ export const usersApi = {
 export const monitorsApi = {
   async list() {
     const { data } = await apiClient.get<Monitor[]>('/api/v1/monitors')
+    return data
+  },
+  async checks(id: number) {
+    const { data } = await apiClient.get<MonitorCheck[]>(`/api/v1/monitors/${id}/checks`)
     return data
   },
   async create(url: string, intervalSeconds: number) {

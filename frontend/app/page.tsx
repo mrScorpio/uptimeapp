@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { authErrorMessage } from '../lib/auth-errors'
 import { useSession } from '../lib/session'
-import { monitorsApi, smileyApi, type Monitor } from '../lib/api'
+import { monitorsApi, smileyApi, type Monitor, type MonitorCheck } from '../lib/api'
 
 function MonitorFavicon({ monitor }: { monitor: Monitor }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
@@ -27,6 +27,44 @@ function MonitorFavicon({ monitor }: { monitor: Monitor }) {
   )
 }
 
+function AvailabilityChart({ checks }: { checks: MonitorCheck[] }) {
+  if (checks.length === 0) return <span className="monitor-chart-empty">График появится после первой проверки</span>
+  const width = 180
+  const bucketSize = Math.ceil(checks.length / width)
+  const buckets = Array.from({ length: Math.ceil(checks.length / bucketSize) }, (_, index) => checks.slice(index * bucketSize, (index + 1) * bucketSize))
+  const step = width / buckets.length
+  return <svg className="availability-chart" viewBox={`0 0 ${width} 24`} role="img" aria-label="Доступность за последние 24 часа">
+    {buckets.map((bucket, index) => {
+      const latest = bucket[bucket.length - 1]
+      const available = bucket.every((check) => check.available)
+      return <rect key={latest.id} x={index * step} y="2" width={Math.max(step - 1, 1)} height="20" rx="2" fill={available ? '#16a36a' : '#dc3545'}><title>{new Date(latest.checked_at).toLocaleString()} — {available ? 'Доступен' : 'Есть недоступные проверки'}</title></rect>
+    })}
+  </svg>
+}
+
+function responseDescription(statusCode: number) {
+  const descriptions: Record<number, string> = {
+    200: 'OK',
+    201: 'Создано',
+    202: 'Принято',
+    204: 'Нет содержимого',
+    301: 'Перемещено навсегда',
+    302: 'Временное перенаправление',
+    304: 'Не изменялось',
+    400: 'Некорректный запрос',
+    401: 'Требуется авторизация',
+    403: 'Доступ запрещён',
+    404: 'Не найдено',
+    408: 'Время ожидания истекло',
+    429: 'Слишком много запросов',
+    500: 'Внутренняя ошибка сервера',
+    502: 'Ошибка шлюза',
+    503: 'Сервис недоступен',
+    504: 'Шлюз не отвечает',
+  }
+  return descriptions[statusCode] ?? 'Неизвестный код ответа'
+}
+
 export default function HomePage() {
   const router = useRouter()
   const session = useSession()
@@ -35,6 +73,8 @@ export default function HomePage() {
   const [monitorPending, setMonitorPending] = useState(false)
   const [monitorError, setMonitorError] = useState('')
   const [monitors, setMonitors] = useState<Monitor[]>([])
+  const [checkHistory, setCheckHistory] = useState<Record<number, MonitorCheck[]>>({})
+  const [isFullscreen, setIsFullscreen] = useState(false)
   const [monitorFormOpen, setMonitorFormOpen] = useState(false)
   const [editingMonitor, setEditingMonitor] = useState<Monitor | null>(null)
   const [deletingMonitor, setDeletingMonitor] = useState<Monitor | null>(null)
@@ -50,6 +90,7 @@ export default function HomePage() {
   useEffect(() => {
     let savedPosition: { x: number; y: number } | null = null
     let savedDiameter: number | null = null
+    let savedPositionPinned = false
     try {
       const stored = localStorage.getItem('uptimeapp-smiley-position')
       const storedDiameter = localStorage.getItem('uptimeapp-smiley-diameter')
@@ -60,18 +101,22 @@ export default function HomePage() {
       if (stored) {
         const parsed: unknown = JSON.parse(stored)
         if (typeof parsed === 'object' && parsed !== null && 'x' in parsed && 'y' in parsed && typeof parsed.x === 'number' && typeof parsed.y === 'number') {
-          savedPosition = parsed
-          setSmileyPositionPinned(true)
+          savedPosition = { x: parsed.x, y: parsed.y }
+          savedPositionPinned = true
         }
       }
     } catch {
       // Use the default position if browser storage is unavailable or invalid.
     }
-    if (savedDiameter !== null) setSmileyDiameter(savedDiameter)
-    setSmileyPosition(savedPosition
-      ? { x: Math.max(0, Math.min(window.innerWidth - smileyDiameter, savedPosition.x)), y: Math.max(0, Math.min(window.innerHeight - smileyDiameter, savedPosition.y)) }
-      : { x: Math.max(16, window.innerWidth - 88), y: Math.max(16, window.innerHeight - 88) })
-    setSmileyPositionLoaded(true)
+    const timeout = window.setTimeout(() => {
+      if (savedDiameter !== null) setSmileyDiameter(savedDiameter)
+      if (savedPositionPinned) setSmileyPositionPinned(true)
+      setSmileyPosition(savedPosition
+        ? { x: Math.max(0, Math.min(window.innerWidth - (savedDiameter ?? 56), savedPosition.x)), y: Math.max(0, Math.min(window.innerHeight - (savedDiameter ?? 56), savedPosition.y)) }
+        : { x: Math.max(16, window.innerWidth - 88), y: Math.max(16, window.innerHeight - 88) })
+      setSmileyPositionLoaded(true)
+    }, 0)
+    return () => window.clearTimeout(timeout)
   }, [])
 
   useEffect(() => {
@@ -85,7 +130,7 @@ export default function HomePage() {
     } catch {
       // Keep the current position usable if browser storage is unavailable.
     }
-  }, [smileyPosition, smileyPositionLoaded, smileyPositionPinned])
+  }, [smileyDiameter, smileyPosition, smileyPositionLoaded, smileyPositionPinned])
 
   useEffect(() => {
     if (!smileyPositionLoaded) return
@@ -105,7 +150,10 @@ export default function HomePage() {
   }
 
   const loadMonitors = useCallback(async () => {
-    setMonitors(await monitorsApi.list())
+    const result = await monitorsApi.list()
+    setMonitors(result)
+    const histories = await Promise.all(result.map(async (monitor) => [monitor.id, await monitorsApi.checks(monitor.id)] as const))
+    setCheckHistory(Object.fromEntries(histories))
   }, [])
 
   useEffect(() => {
@@ -113,12 +161,34 @@ export default function HomePage() {
   }, [router, session.status])
 
   useEffect(() => {
+    const updateFullscreen = () => setIsFullscreen(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', updateFullscreen)
+    return () => document.removeEventListener('fullscreenchange', updateFullscreen)
+  }, [])
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+    } catch {
+      // Fullscreen may be unavailable or denied by the browser.
+    }
+  }
+
+  useEffect(() => {
+    if (session.status !== 'authenticated') return
+    const interval = window.setInterval(() => { void loadMonitors().catch(() => {}) }, 10_000)
+    return () => window.clearInterval(interval)
+  }, [loadMonitors, session.status])
+
+  useEffect(() => {
     if (session.status !== 'authenticated') return
     let active = true
     async function load() {
       try {
         const result = await monitorsApi.list()
-        if (active) setMonitors(result)
+        const histories = await Promise.all(result.map(async (monitor) => [monitor.id, await monitorsApi.checks(monitor.id)] as const))
+        if (active) { setMonitors(result); setCheckHistory(Object.fromEntries(histories)) }
       } catch (cause) {
         if (active) setMonitorError(authErrorMessage(cause, 'session'))
       }
@@ -272,7 +342,22 @@ export default function HomePage() {
         </section>
       )}
       <header className="dashboard-header">
-        <div className="brand">Uptime App</div>
+        <button
+          type="button"
+          className={`fullscreen-toggle${isFullscreen ? ' is-active' : ''}`}
+          onClick={toggleFullscreen}
+          aria-label={isFullscreen ? 'Выйти из полноэкранного режима' : 'Включить полноэкранный режим'}
+          aria-pressed={isFullscreen}
+          title={isFullscreen ? 'Выйти из полноэкранного режима' : 'Включить полноэкранный режим'}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <rect x="3" y="4" width="18" height="13" rx="1.5" />
+            <path d="M8 21h8m-4-4v4" />
+            {isFullscreen
+              ? <path d="M7 8h3V5m7 3h-3V5m-7 7h3v3m7-3h-3v3" />
+              : <path d="M7 9V7h2m6 0h2v2m0 4v2h-2m-6 0H7v-2" />}
+          </svg>
+        </button>
         <details className="profile-menu">
           <summary aria-label={`Профиль пользователя ${session.user.name || session.user.login}`}>
             {session.user.avatar_url ? <img className="profile-avatar-image" src={`${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080'}${session.user.avatar_url}`} alt="" /> : <span className="profile-avatar" aria-hidden="true">{(session.user.name || session.user.login).slice(0, 1).toUpperCase()}</span>}
@@ -304,9 +389,10 @@ export default function HomePage() {
           {monitors.length === 0 ? <p className="empty-monitors">Пока нет добавленных сайтов</p> : monitors.map((monitor) => (
             <article className="monitor-card" key={monitor.id}>
               <MonitorFavicon monitor={monitor} />
-              <span className="monitor-indicator" aria-hidden="true" />
+              <span className={`monitor-indicator ${monitor.latest_check ? monitor.latest_check.available ? 'is-up' : 'is-down' : ''}`} aria-hidden="true" />
               <div className="monitor-info"><a href={monitor.url} target="_blank" rel="noreferrer">{monitor.url}</a><span>Опрос каждые {monitor.interval_seconds} сек.</span></div>
-              <span className="monitor-status">Ожидает проверки</span>
+              <span className="monitor-status">{monitor.latest_check ? monitor.latest_check.status_code ? `${monitor.latest_check.status_code} — ${responseDescription(monitor.latest_check.status_code)}` : 'Нет ответа' : 'Ожидает проверки'}</span>
+              <AvailabilityChart checks={checkHistory[monitor.id] ?? []} />
               <div className="monitor-actions">
                 <button type="button" className="secondary" disabled={monitorPending} onClick={() => openEditMonitor(monitor)}>Редактировать</button>
                 <button type="button" className="danger-button" disabled={monitorPending} onClick={() => { setMonitorError(''); setDeletingMonitor(monitor) }}>Удалить</button>
@@ -324,7 +410,7 @@ export default function HomePage() {
               <label htmlFor="monitor-url">URL сайта</label>
               <input id="monitor-url" name="url" type="url" placeholder="https://example.com" defaultValue={editingMonitor?.url ?? ''} autoFocus required />
               <label htmlFor="monitor-interval">Частота опроса (секунды)</label>
-              <input id="monitor-interval" name="interval" type="number" min="1" max="86400" defaultValue={editingMonitor?.interval_seconds ?? 60} required />
+              <input id="monitor-interval" name="interval" type="number" min="10" max="86400" defaultValue={editingMonitor?.interval_seconds ?? 60} required />
               {monitorError && <p className="error" role="alert">{monitorError}</p>}
               <div className="monitor-form-actions">
                 <button type="button" className="secondary" disabled={monitorPending} onClick={() => setMonitorFormOpen(false)}>Отмена</button>
